@@ -18,8 +18,15 @@ const restaurantTitle = menu.querySelector('.restaurant-title');
 const restaurantRating = menu.querySelector('.rating');
 const restaurantPrice = menu.querySelector('.price');
 const restaurantCategory = menu.querySelector('.category');
+const cartButton = document.querySelector('#cart-button');
+const modalCart = document.querySelector('.modal-cart');
+const closeCart = modalCart.querySelector('.close');
+const modalBody = modalCart.querySelector('.modal-body');
+const modalPrice = modalCart.querySelector('.modal-pricetag');
+const clearCart = modalCart.querySelector('.clear-cart');
 
 let login = localStorage.getItem('deliveryLogin');
+let cart = JSON.parse(localStorage.getItem('deliveryCart')) || [];
 
 function toggleModalAuth() {
     modalAuth.classList.toggle('is-open');
@@ -54,6 +61,7 @@ function authorized() {
         userName.style.display = 'none';
         buttonOut.style.display = 'none';
         buttonAuth.style.display = 'flex';
+        cartButton.style.display = 'none';
 
         buttonOut.removeEventListener('click', logOut);
         showRestaurants();
@@ -64,11 +72,14 @@ function authorized() {
     userName.style.display = 'inline';
     buttonOut.style.display = 'flex';
     buttonAuth.style.display = 'none';
+    cartButton.style.display = 'flex';
 
     buttonOut.addEventListener('click', logOut);
 }
 
 function notAuthorized() {
+    cartButton.style.display = 'none';
+
     function logIn(event) {
         event.preventDefault();
 
@@ -175,7 +186,7 @@ function createCardGood({ description, id, image, name, price }) {
                     <span class="button-card-text">У кошик</span>
                     <span class="button-cart-svg"></span>
                 </button>
-                <strong class="card-price-bold">${price} ₴</strong>
+                <strong class="card-price card-price-bold">${price} ₴</strong>
             </div>
         </div>
     `);
@@ -220,13 +231,127 @@ function openGoods(event) {
         .catch((error) => showError(cardsMenu, error));
 }
 
+function saveCart() {
+    localStorage.setItem('deliveryCart', JSON.stringify(cart));
+}
+
+function toggleModalCart() {
+    modalCart.classList.toggle('is-open');
+
+    if (modalCart.classList.contains('is-open')) {
+        disableScroll();
+    } else {
+        enableScroll();
+    }
+}
+
+function addToCart(event) {
+    const target = event.target;
+    const buttonAddToCart = target.closest('.button-add-cart');
+
+    if (!buttonAddToCart) {
+        return;
+    }
+
+    const card = target.closest('.card');
+    const title = card.querySelector('.card-title-reg').textContent;
+    const cost = card.querySelector('.card-price').textContent;
+    const id = card.id;
+
+    const food = cart.find((item) => item.id === id);
+
+    if (food) {
+        food.count += 1;
+    } else {
+        cart.push({ id, title, cost, count: 1 });
+    }
+
+    saveCart();
+}
+
+function renderCart() {
+    modalBody.textContent = '';
+
+    if (!cart.length) {
+        modalBody.textContent = 'Кошик порожній';
+    }
+
+    cart.forEach(({ id, title, cost, count }) => {
+        const itemCart = `
+            <div class="food-row">
+                <span class="food-name">${title}</span>
+                <strong class="food-price">${cost}</strong>
+                <div class="food-counter">
+                    <button class="counter-button counter-minus" data-id="${id}">-</button>
+                    <span class="counter">${count}</span>
+                    <button class="counter-button counter-plus" data-id="${id}">+</button>
+                </div>
+            </div>
+        `;
+
+        modalBody.insertAdjacentHTML('beforeend', itemCart);
+    });
+
+    const totalPrice = cart.reduce((result, item) => result + parseFloat(item.cost) * item.count, 0);
+
+    modalPrice.textContent = `${totalPrice} ₴`;
+}
+
+function changeCount(event) {
+    const target = event.target;
+    const isMinus = target.classList.contains('counter-minus');
+    const isPlus = target.classList.contains('counter-plus');
+
+    if (!isMinus && !isPlus) {
+        return;
+    }
+
+    const food = cart.find((item) => item.id === target.dataset.id);
+
+    if (isPlus) {
+        food.count++;
+    } else {
+        food.count--;
+    }
+
+    if (food.count <= 0) {
+        cart = cart.filter((item) => item.id !== food.id);
+    }
+
+    saveCart();
+    renderCart();
+}
+
+function clearCartList() {
+    cart.length = 0;
+
+    saveCart();
+    renderCart();
+}
+
+function onCartOverlayClick(event) {
+    if (event.target === modalCart) {
+        toggleModalCart();
+    }
+}
+
 function init() {
     getData('./db/partners.json')
         .then((data) => data.forEach(createCardRestaurant))
         .catch((error) => showError(cardsRestaurants, error));
 
     cardsRestaurants.addEventListener('click', openGoods);
+    cardsMenu.addEventListener('click', addToCart);
     logo.addEventListener('click', showRestaurants);
+
+    cartButton.addEventListener('click', () => {
+        renderCart();
+        toggleModalCart();
+    });
+    closeCart.addEventListener('click', toggleModalCart);
+    modalCart.addEventListener('click', onCartOverlayClick);
+    modalBody.addEventListener('click', changeCount);
+    clearCart.addEventListener('click', clearCartList);
 
     checkAuth();
 }
